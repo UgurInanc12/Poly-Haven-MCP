@@ -1,0 +1,14 @@
+[project]
+name = "poly-haven-mcp"
+version = "0.1.0"
+description = "Find and download verified Poly Haven assets over MCP"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["mcp>=1.20,<2", "httpx>=0.28,<1", "pydantic>=2.11,<3"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[tool.ruff]
+line-length = 100
