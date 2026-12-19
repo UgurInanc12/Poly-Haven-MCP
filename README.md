@@ -20,13 +20,36 @@ Register a **stdio** server in your MCP client. Use absolute paths on your machi
     "polyhaven": {
       "command": "uv",
       "args": ["--directory", "/path/to/Poly-Haven-MCP", "run", "--locked", "--no-dev", "server.py"],
-      "env": {"POLYHAVEN_DIR": "/path/to/asset-library"}
+      "env": {
+        "POLYHAVEN_DIR": "/path/to/asset-library",
+        "POLYHAVEN_PROJECT_ROOTS": "/path/to/projects"
+      }
     }
   }
 }
 ```
 
 For Hermes, use `hermes mcp add polyhaven --command /absolute/path/to/.venv/bin/python --args /absolute/path/to/server.py` and then `hermes mcp test polyhaven`. On Windows use `.venv/Scripts/python.exe`. Without `POLYHAVEN_DIR`, files go in `assets/` beside `server.py`. Use a dedicated, trusted local folder, not a game engine auto-import directory.
+
+## Project libraries
+
+The same stdio server works with Codex, DeepSeek Harness, Hermes and other MCP clients. Set the two environment variables on the server entry in your client. If you already use a shared library, you can keep your existing setup. Without `POLYHAVEN_PROJECT_ROOTS`, omit `project_dir` and all three storage tools continue to use the original library.
+
+For example, in Codex on Windows, add this table to the existing `polyhaven` entry in `config.toml`, or merge the keys into its existing environment table.
+
+```toml
+[mcp_servers.polyhaven.env]
+POLYHAVEN_DIR = "D:/AssetCache/PolyHaven"
+POLYHAVEN_PROJECT_ROOTS = "D:/Projects;E:/Art"
+```
+
+For DeepSeek Harness or Hermes, use the same keys and values in the server's environment settings. Reconnect the MCP server after a configuration change so the client discovers its current tool schemas.
+
+Set `POLYHAVEN_PROJECT_ROOTS` to trusted project parent directories separated by `;` on Windows or `:` on Unix. This opt-in allows asset subfolders inside existing projects. Keep `POLYHAVEN_DIR` separate for disposable downloads.
+
+For each download, verification or local listing, pass `project_dir` as the absolute folder containing the project file. For example, `{"project_dir":"E:/Projects/Coupe"}` selects `E:/Projects/Coupe/PolyHaven/` when `E:/Projects` is allowed. Each call chooses its own project. Never derive paths from asset metadata.
+
+Omit `project_dir` for unscoped work. If the project is unavailable or unwritable, report the reason and retry without the argument for the fallback library. Use that same choice for verification. Invalid paths never silently redirect. Pack or copy assets into saved projects before clearing the fallback.
 
 ## Example: a wood tabletop
 
@@ -49,7 +72,7 @@ Search accepts `all`, `textures`, `models` and `hdris`, with an optional exact `
 Use a filesystem that supports hard links, such as NTFS or ext4. The downloader accepts direct `dl.polyhaven.org/file/ph-assets/` links with simple ASCII paths only. Some auxiliary files with encoded names may be listed but rejected at download time.
 
 - Only `download_asset` writes assets. Keep client approval enabled. Each call accepts up to 24 selections for one asset. The manifest byte budget includes dependencies and cache hits. Default: 256 MiB. Raise `max_bytes` explicitly for larger sets (8 GiB maximum).
-- The client cannot specify arbitrary download URLs or output paths. Size and MD5 check transfer integrity, not authenticity. Treat downloaded projects and external metadata as untrusted. Never enable embedded scripts solely on the basis of a checksum.
+- The client can choose an existing project under configured roots. Grant only the directories you trust. Use real local directories without symlinks or junctions. Download URLs and asset paths still come from the validated manifest. Size and MD5 check transfer integrity, not authenticity. Treat downloaded projects and external metadata as untrusted. Never enable embedded scripts solely on the basis of a checksum.
 - Metadata may be cached for up to five minutes. Earlier successful downloads can remain if a later file fails. Run `verify_asset` before import; move aside any damaged local file before downloading it again. The server does not delete your library.
 
 ## Development
@@ -61,7 +84,7 @@ uv run ruff format --check .
 uv run pytest -q
 ```
 
-Set `POLYHAVEN_LIVE=1` to also run a real stdio client against Poly Haven. It fetches catalog metadata, a preview and a 1k JPEG into a temporary test library. The default tests do not require a network connection.
+Set `POLYHAVEN_LIVE=1` to also run a real stdio client against Poly Haven. It fetches catalog metadata, a preview and a 1k JPEG into a temporary project and checks that the fallback stays empty. The default tests do not require a network connection.
 
 ## License and credits
 

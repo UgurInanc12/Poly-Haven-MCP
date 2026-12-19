@@ -21,15 +21,37 @@ TOOLS = {
 }
 
 
-async def exercise(root: Path, live: bool):
+async def exercise(root: Path, live: bool, *, legacy: bool = False):
+    project = root / "Project with spaces"
+    project.mkdir()
+    fallback = root / "fallback"
+    env = {"POLYHAVEN_DIR": str(fallback)}
+    if legacy:
+        (fallback / "old_asset").mkdir(parents=True)
+    else:
+        env["POLYHAVEN_PROJECT_ROOTS"] = str(root)
     params = StdioServerParameters(
         command=sys.executable,
         args=[str(Path(__file__).with_name("server.py"))],
-        env={"POLYHAVEN_DIR": str(root)},
+        env=env,
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
-        assert {tool.name for tool in (await client.list_tools()).tools} == TOOLS
+        tools = {t.name: t.inputSchema for t in (await client.list_tools()).tools}
+        assert set(tools) == TOOLS
+        for name in ("download_asset", "verify_asset", "list_local_assets"):
+            assert "project_dir" in tools[name]["properties"]
+            assert "project_dir" not in tools[name].get("required", [])
+        local = {"project_dir": str(project)}
+        if legacy:
+            library = await client.call_tool("list_local_assets", {})
+            assert library.structuredContent["items"][0]["id"] == "old_asset"
+            assert (await client.call_tool("list_local_assets", local)).isError
+            return
+        assert (await client.call_tool("list_local_assets", local)).structuredContent["total"] == 0
+        assert not (project / "PolyHaven").exists()
+        rejected = await client.call_tool("list_local_assets", {"project_dir": str(root.parent)})
+        assert rejected.isError
         invalid = await client.call_tool("get_asset_details", {"asset_id": "../bad"})
         assert invalid.isError
         assert (await client.call_tool("list_local_assets", {})).structuredContent["total"] == 0
@@ -54,11 +76,18 @@ async def exercise(root: Path, live: bool):
             ("download_asset", "cached"),
             ("verify_asset", "verified"),
         ]:
-            result = await client.call_tool(tool, {**args, "selections": [key]})
+            result = await client.call_tool(tool, {**args, **local, "selections": [key]})
             assert not result.isError, result.content
             file = result.structuredContent["selections"][key]["files"][0]
-            assert file["status"] == status and Path(file["path"]).is_relative_to(root)
-        assert (await client.call_tool("list_local_assets", {})).structuredContent["total"] == 1
+            assert file["status"] == status and Path(file["path"]).is_relative_to(
+                project / "PolyHaven"
+            )
+        assert (await client.call_tool("list_local_assets", local)).structuredContent["total"] == 1
+        assert (await client.call_tool("list_local_assets", {})).structuredContent["total"] == 0
+
+
+def test_legacy_library(tmp_path):
+    asyncio.run(exercise(tmp_path, False, legacy=True))
 
 
 def test_stdio(tmp_path):
